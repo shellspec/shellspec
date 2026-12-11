@@ -248,7 +248,8 @@ confirm "Do you want to continue? [y/N]" YES || abort "Canceled"
 
 case $method in
   git)
-    git init "$DIR" && cd "$DIR"
+    git init "$DIR"
+    cd "$DIR"
     git remote add origin "$repo"
     git fetch --depth=1 origin "$VERSION"
     git checkout -b "$VERSION" FETCH_HEAD

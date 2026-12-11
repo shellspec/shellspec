@@ -20,6 +20,20 @@ Describe "script ./install.sh"
     The status should be failure
     The error should be present
   End
+
+  It "does not configure a remote when git init fails"
+    Mock git
+      if [ "$1" = init ]; then
+        exit 37
+      fi
+      printf 'unexpected git command: %s\n' "$*" >&2
+      exit 77
+    End
+
+    When run script ./install.sh master --yes --dir "$TMPBASE/git-init" --bin "$TMPBASE/git-bin"
+    The status should eq 37
+    The output should be present
+  End
 End
 
 Describe "./install.sh"
