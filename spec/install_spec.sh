@@ -151,6 +151,22 @@ Describe "./install.sh"
       End
     End
 
+    Context "when extraction stops after creating a directory"
+      Before "FETCH=curl"
+      curl() { :; }
+      gunzip() { :; }
+      tar() {
+        @mkdir "shellspec-truncated"
+        return 37
+      }
+
+      It "does not install the partial archive"
+        When call fetch "http://repo.test/truncated.tar.gz" "$TMPBASE/incomplete"
+        The status should eq 37
+        The directory "$TMPBASE/incomplete" should not exist
+      End
+    End
+
     Context "when can not fetch file"
       Before "FETCH=curl"
       curl() { return 1; }
