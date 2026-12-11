@@ -1,4 +1,5 @@
-# shellcheck shell=sh disable=SC2016,SC2286,SC2287,SC2288
+# shellcheck shell=sh disable=SC2016,SC2286,SC2287,SC2288,SC2329
+# ShellSpec invokes the fixture functions indirectly.
 
 % BIN: "$SHELLSPEC_HELPERDIR/fixture/bin"
 % FIXTURE: "$SHELLSPEC_HELPERDIR/fixture/install"
