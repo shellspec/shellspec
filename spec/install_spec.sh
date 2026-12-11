@@ -1,4 +1,5 @@
-# shellcheck shell=sh disable=SC2016,SC2286,SC2287,SC2288
+# shellcheck shell=sh disable=SC2016,SC2286,SC2287,SC2288,SC2329
+# ShellSpec invokes the fixture functions indirectly.
 
 % BIN: "$SHELLSPEC_HELPERDIR/fixture/bin"
 % FIXTURE: "$SHELLSPEC_HELPERDIR/fixture/install"
@@ -148,6 +149,22 @@ Describe "./install.sh"
         When call fetch "http://repo.test/b3d5591.tar.gz" "$TMPBASE/wget"
         The file "$TMPBASE/wget/README.md" should exist
         The stderr should be defined # ignore stderr
+      End
+    End
+
+    Context "when extraction stops after creating a directory"
+      Before "FETCH=curl"
+      curl() { :; }
+      gunzip() { :; }
+      tar() {
+        @mkdir "shellspec-truncated"
+        return 37
+      }
+
+      It "does not install the partial archive"
+        When call fetch "http://repo.test/truncated.tar.gz" "$TMPBASE/incomplete"
+        The status should eq 37
+        The directory "$TMPBASE/incomplete" should not exist
       End
     End
 

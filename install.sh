@@ -96,8 +96,8 @@ fetch() {
 }
 
 unarchive() {
-  mkdir -p "${3%/*}"
-  gunzip -c "$1" | (cd "${3%/*}"; tar xf -)
+  mkdir -p "${3%/*}" || return $?
+  gunzip -c "$1" | (cd "${3%/*}" && tar xf -) || return $?
   set -- "$1" "${2##*/}" "$3"
   mv "$(components_path "${3%/*}/$project-${2%.tar.gz}"*)" "$3"
 }
