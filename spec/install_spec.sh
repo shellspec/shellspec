@@ -1,4 +1,5 @@
-# shellcheck shell=sh disable=SC2016,SC2286,SC2287,SC2288
+# shellcheck shell=sh disable=SC2016,SC2286,SC2287,SC2288,SC2329
+# ShellSpec invokes the fixture functions indirectly.
 
 % BIN: "$SHELLSPEC_HELPERDIR/fixture/bin"
 % FIXTURE: "$SHELLSPEC_HELPERDIR/fixture/install"
@@ -23,11 +24,13 @@ Describe "script ./install.sh"
 
   It "does not configure a remote when git init fails"
     Mock git
-      if [ "$1" = init ]; then
-        exit 37
-      fi
-      printf 'unexpected git command: %s\n' "$*" >&2
-      exit 77
+      (
+        if [ "$1" = init ]; then
+          exit 37
+        fi
+        printf 'unexpected git command: %s\n' "$*" >&2
+        exit 77
+      )
     End
 
     When run script ./install.sh master --yes --dir "$TMPBASE/git-init" --bin "$TMPBASE/git-bin"
