@@ -961,6 +961,8 @@ Describe "libexec/translator.sh"
   Describe "translate()"
     BeforeRun initialize
     trans() { echo trans "$@"; }
+    # Called by translate.
+    # shellcheck disable=SC2329
     mapping() {
       case $1 in
         DSL) echo "translated $1" ;;
@@ -991,6 +993,50 @@ Describe "libexec/translator.sh"
       The line 7 of stdout should eq "trans embedded_text_line text2"
       The line 8 of stdout should eq "trans embedded_text_end"
       The line 9 of stdout should eq "trans line line4"
+    End
+  End
+
+  Describe "translate() with continued quoted arguments"
+    BeforeRun initialize
+    # Called by translate.
+    # shellcheck disable=SC2329
+    trans() { :; }
+    mapping() {
+      case $1 in
+        'When' | 'The') printf '%s\n' "$1" ;;
+        *) return 1 ;;
+      esac
+    }
+
+    It 'maps the expectation after a continued command substitution'
+      Data
+        #|When call printf '%s' "$\
+        #|(printf '%s' '"')"
+        #|The stdout should equal '"'
+      End
+      When run translate
+      The stdout should eq "When${LF}The"
+    End
+
+    It 'maps the expectation when the splice occurs later in a multiline quote'
+      Data
+        #|When call printf '%s\n' "first
+        #|second $\
+        #|(printf '%s' '"')"
+        #|The line 2 of stdout should equal 'second "'
+      End
+      When run translate
+      The stdout should eq "When${LF}The"
+    End
+
+    It 'maps the expectation after a continued parameter expansion'
+      Data
+        #|When call printf '%s' "$\
+        #|{missing:-'"'}"
+        #|The stdout should equal '"'
+      End
+      When run translate
+      The stdout should eq "When${LF}The"
     End
   End
 

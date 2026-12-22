@@ -502,6 +502,143 @@ remove_from_ranges() {
   done
 }
 
+# Track plain shell quoting in command arguments. Stop scanning at nested
+# shell syntax, where quote delimiters follow a different context.
+scan_literal_quote() {
+  literal_word='' literal_escape='' literal_dollar=''
+  scan_literal_fragment "$1" ||:
+}
+
+scan_literal_fragment() {
+  # Split once per delimiter type rather than removing prefixes from the
+  # whole line for every character. The fragments retain their source order.
+  [ "$1" ] || return 0
+  if [ "$literal_escape" ]; then
+    literal_escape=''
+    set -- "${1#?}"
+    [ "$1" ] || return 0
+  fi
+  case $1 in
+    *\\*) split_literal_fragment "\\" "$1" ;;
+    *\'*) split_literal_fragment "'" "$1" ;;
+    *\"*) split_literal_fragment '"' "$1" ;;
+    *\$*) split_literal_fragment '$' "$1" ;;
+    *\`*) split_literal_fragment '`' "$1" ;;
+    *\{*) split_literal_fragment '{' "$1" ;;
+    *\(*) split_literal_fragment '(' "$1" ;;
+    *\)*) split_literal_fragment ')' "$1" ;;
+    *\<*) split_literal_fragment '<' "$1" ;;
+    *\>*) split_literal_fragment '>' "$1" ;;
+    *\|*) split_literal_fragment '|' "$1" ;;
+    *\&*) split_literal_fragment '&' "$1" ;;
+    *\;*) split_literal_fragment ';' "$1" ;;
+    *\#*) split_literal_fragment '#' "$1" ;;
+    *)
+      # A span with no delimiters only affects whether a word is in progress.
+      literal_dollar=''
+      [ "$literal_quote" ] && return 0
+      case $1 in
+        *[" $TAB$LF"]) literal_word='' ;;
+        *) literal_word=1 ;;
+      esac ;;
+  esac
+}
+
+split_literal_fragment() {
+  # A trailing space preserves an empty final field during field splitting.
+  set -f -- "$1" "$2 " "$IFS" "$-"
+  IFS=$1
+  # shellcheck disable=SC2086
+  set -- "$1" "$3" "$4" $2
+  IFS=$2
+  case $3 in (*f*) ;; (*) set +f ;; esac
+  literal_separator=$1 literal_next=$4
+  shift 4
+  for literal_part do
+    # The loop keeps its fields. Drop the arguments before Bash copies them
+    # for each nested call.
+    set --
+    if [ "$literal_separator" = "\\" ] && [ "$literal_escape" ]; then
+      # A pending escape consumes the first character. If that consumes
+      # the whole field, the next backslash immediately starts an escape.
+      case $literal_next in
+        ?) literal_next=$literal_part; continue ;;
+        '')
+          literal_escape='' literal_word=1 literal_next=$literal_part
+          continue ;;
+      esac
+    fi
+
+    scan_literal_part "$literal_separator" "$literal_next" "$literal_part" || return 1
+  done
+  scan_literal_fragment "${literal_next% }"
+}
+
+scan_literal_part() {
+  if [ "$2" ]; then scan_literal_fragment "$2" || return 1; fi
+  case $3 in
+    "$LF"*)
+      # An unescaped backslash-newline outside single quotes disappears
+      # before tokenization, leaving the lexical state unchanged.
+      if [ "$1" = "\\" ] && [ ! "$literal_escape" ] && [ "$literal_quote" != "'" ]; then
+        literal_separator=$1 literal_next=${3#"$LF"}
+        return 0
+      fi ;;
+  esac
+  scan_literal_delimiter "$1" || return 1
+  literal_separator=$1 literal_next=$3
+}
+
+scan_literal_delimiter() {
+  if [ "$literal_escape" ]; then
+    literal_escape='' literal_word=1
+    return 0
+  fi
+  if [ "$literal_dollar" ]; then
+    literal_dollar=''
+    case $1 in
+      '(' | '{') literal_quote=''; return 1 ;;
+      "'") [ "$literal_quote" ] || return 1 ;;
+    esac
+  fi
+  case $literal_quote in
+    "'")
+      [ "$1" != "'" ] || literal_quote='' literal_word=1 ;;
+    '"')
+      case $1 in
+        '"') literal_quote='' literal_word=1 ;;
+        "\\") literal_escape=1 ;;
+        '$') literal_dollar=1 ;;
+        '`') literal_quote=''; return 1 ;;
+      esac ;;
+    *)
+      case $1 in
+        "'" | '"') literal_quote=$1 ;;
+        "\\") literal_escape=1 ;;
+        '$') literal_dollar=1 ;;
+        '#') [ "$literal_word" ] || return 1 ;;
+        '`' | '(' | ')' | '<' | '>' | '|' | '&' | ';') return 1 ;;
+      esac
+      literal_word=1 ;;
+  esac
+}
+
+read_literal_lines() {
+  case $line in (*[\'\"]*) ;; (*) return 0; esac
+  literal_quote=''
+  scan_literal_quote "$line"
+  while [ "$literal_quote" ] || ends_with "$line" "\\"; do
+    read_specfile work || break
+    while ends_with "$work" "\\" && read_specfile literal_continuation; do
+      # Assigned indirectly by read_specfile.
+      # shellcheck disable=SC2154
+      work="$work$LF$literal_continuation"
+    done
+    line="$line$LF$work"
+    scan_literal_quote "$work"
+  done
+}
+
 translate() {
   work=''
   while read_specfile line; do
@@ -517,8 +654,17 @@ translate() {
     [ "$inside_of_text" ] && text_line "$work" && continue
     translate_mock "$dsl" && continue
 
+    literal_first_line=$lineno
+    case $dsl in
+      The | Assert | When) read_literal_lines ;;
+      *=*) is_function_name "${dsl%%=*}" && read_literal_lines ;;
+    esac
+    literal_consumed=$(($lineno - $literal_first_line))
+    lineno=$literal_first_line
+    [ "$literal_consumed" -eq 0 ] || trim work "$line"
     trim rest "${work#"$dsl"}"
     mapping "$dsl" "$rest" || trans line "$line"
+    lineno=$(($lineno + $literal_consumed))
   done
 }
 
