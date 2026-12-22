@@ -961,6 +961,8 @@ Describe "libexec/translator.sh"
   Describe "translate()"
     BeforeRun initialize
     trans() { echo trans "$@"; }
+    # Called by translate.
+    # shellcheck disable=SC2329
     mapping() {
       case $1 in
         DSL) echo "translated $1" ;;
@@ -996,6 +998,8 @@ Describe "libexec/translator.sh"
 
   Describe "translate() with continued quoted arguments"
     BeforeRun initialize
+    # Called by translate.
+    # shellcheck disable=SC2329
     trans() { :; }
     mapping() {
       case $1 in

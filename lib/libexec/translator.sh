@@ -519,7 +519,7 @@ scan_literal_fragment() {
     [ "$1" ] || return 0
   fi
   case $1 in
-    *\\*) split_literal_fragment '\' "$1" ;;
+    *\\*) split_literal_fragment "\\" "$1" ;;
     *\'*) split_literal_fragment "'" "$1" ;;
     *\"*) split_literal_fragment '"' "$1" ;;
     *\$*) split_literal_fragment '$' "$1" ;;
@@ -558,7 +558,7 @@ split_literal_fragment() {
     # The loop keeps its fields. Drop the arguments before Bash copies them
     # for each nested call.
     set --
-    if [ "$literal_separator" = '\' ] && [ "$literal_escape" ]; then
+    if [ "$literal_separator" = "\\" ] && [ "$literal_escape" ]; then
       # A pending escape consumes the first character. If that consumes
       # the whole field, the next backslash immediately starts an escape.
       case $literal_next in
@@ -580,7 +580,7 @@ scan_literal_part() {
     "$LF"*)
       # An unescaped backslash-newline outside single quotes disappears
       # before tokenization, leaving the lexical state unchanged.
-      if [ "$1" = '\' ] && [ ! "$literal_escape" ] && [ "$literal_quote" != "'" ]; then
+      if [ "$1" = "\\" ] && [ ! "$literal_escape" ] && [ "$literal_quote" != "'" ]; then
         literal_separator=$1 literal_next=${3#"$LF"}
         return 0
       fi ;;
@@ -607,14 +607,14 @@ scan_literal_delimiter() {
     '"')
       case $1 in
         '"') literal_quote='' literal_word=1 ;;
-        '\') literal_escape=1 ;;
+        "\\") literal_escape=1 ;;
         '$') literal_dollar=1 ;;
         '`') literal_quote=''; return 1 ;;
       esac ;;
     *)
       case $1 in
         "'" | '"') literal_quote=$1 ;;
-        '\') literal_escape=1 ;;
+        "\\") literal_escape=1 ;;
         '$') literal_dollar=1 ;;
         '#') [ "$literal_word" ] || return 1 ;;
         '`' | '(' | ')' | '<' | '>' | '|' | '&' | ';') return 1 ;;
@@ -630,6 +630,8 @@ read_literal_lines() {
   while [ "$literal_quote" ] || ends_with "$line" "\\"; do
     read_specfile work || break
     while ends_with "$work" "\\" && read_specfile literal_continuation; do
+      # Assigned indirectly by read_specfile.
+      # shellcheck disable=SC2154
       work="$work$LF$literal_continuation"
     done
     line="$line$LF$work"
