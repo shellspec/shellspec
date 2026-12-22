@@ -994,6 +994,48 @@ Describe "libexec/translator.sh"
     End
   End
 
+  Describe "translate() with continued quoted arguments"
+    BeforeRun initialize
+    trans() { :; }
+    mapping() {
+      case $1 in
+        'When' | 'The') printf '%s\n' "$1" ;;
+        *) return 1 ;;
+      esac
+    }
+
+    It 'maps the expectation after a continued command substitution'
+      Data
+        #|When call printf '%s' "$\
+        #|(printf '%s' '"')"
+        #|The stdout should equal '"'
+      End
+      When run translate
+      The stdout should eq "When${LF}The"
+    End
+
+    It 'maps the expectation when the splice occurs later in a multiline quote'
+      Data
+        #|When call printf '%s\n' "first
+        #|second $\
+        #|(printf '%s' '"')"
+        #|The line 2 of stdout should equal 'second "'
+      End
+      When run translate
+      The stdout should eq "When${LF}The"
+    End
+
+    It 'maps the expectation after a continued parameter expansion'
+      Data
+        #|When call printf '%s' "$\
+        #|{missing:-'"'}"
+        #|The stdout should equal '"'
+      End
+      When run translate
+      The stdout should eq "When${LF}The"
+    End
+  End
+
   Describe "translate_mock()"
     Before initialize
     trans() { echo trans "$@"; }
